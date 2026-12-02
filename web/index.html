@@ -26,6 +26,11 @@
           window.__muPreloaderTitle = preloaderTitle;
           window.__muBrandTitle = brandTitle;
 
+          // Transparent embed mode: ?embed=1 (used when this page is iframed)
+          if (params.get('embed') === '1' || params.get('transparent') === '1') {
+            document.documentElement.classList.add('mu-embed-mode');
+          }
+
           if (htmlTitle) {
             document.title = htmlTitle;
           }
@@ -62,13 +67,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=login111">
+    <link rel="stylesheet" href="style.css?v=login114">
   </head>
   <body>
     <!-- Fullscreen MU Preloader -->
     <div id="muPreloader" class="mu-preloader">
       <div class="mu-preloader-bg"></div>
       <canvas id="muParticleCanvas" class="mu-particle-canvas"></canvas>
+      <iframe class="mu-embed-frame" src="https://mu-online-solo-classic.digitalsplace.com/?embed=1" title="MU Online Solo Classic" loading="eager" referrerpolicy="no-referrer"></iframe>
 
       <div class="mu-preloader-card">
         <!-- Strict Modern Title -->
@@ -707,15 +713,15 @@
     </div>
 
     <!-- Unthrottled Background Worker Timer (AFK Progression Support) -->
-    <script src="bg_timer.js?v=login111"></script>
+    <script src="bg_timer.js?v=login114"></script>
 
     <!-- Preloader Lifecycle & Dynamic Particles -->
-    <script src="preloader.js?v=login111"></script>
+    <script src="preloader.js?v=login114"></script>
 
     <!-- Application Controller & Client/Server Worker Bridge -->
-    <script src="app.js?v=login111"></script>
+    <script src="app.js?v=login114"></script>
 
     <!-- WebGL2 WebAssembly Game Client Core -->
-    <script async type="text/javascript" src="shell_login.js?t=login111"></script>
+    <script async type="text/javascript" src="shell_login.js?t=login114"></script>
   </body>
 </html>

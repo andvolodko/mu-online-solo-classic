@@ -28,6 +28,20 @@ pre {
   white-space: pre-wrap;
 }
 
+/* === Embed mode: transparent page background when loaded inside an iframe (?embed=1) === */
+html.mu-embed-mode,
+html.mu-embed-mode body {
+  background: transparent !important;
+}
+
+html.mu-embed-mode .mu-preloader {
+  background: transparent;
+}
+
+html.mu-embed-mode .mu-preloader-bg {
+  background: none;
+}
+
 /* === Game Canvas === */
 canvas#canvas {
   background: #000;
@@ -573,6 +587,16 @@ header.mu-topbar {
   height: 100%;
   pointer-events: none;
   z-index: 1;
+}
+
+/* Fullscreen embedded site iframe: above preloader bg/canvas, below card */
+.mu-embed-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 2;
 }
 
 /* Strict Modern Glass Card with Custom Generated Dark Plate Texture */

@@ -104,6 +104,19 @@
   var statusDetail = document.getElementById('muStatusDetail');
   var tipMsg = document.getElementById('muTipText');
 
+  // Minimum on-screen time and smooth, never-decreasing progress animation.
+  // Even when all assets are served from cache and the real loader finishes
+  // in <1s, the bar keeps visibly counting up until PRELOADER_MIN_MS elapses.
+  var PRELOADER_MIN_MS = 15000;
+  var preloaderStart = Date.now();
+  var displayedPct = 3;
+  var targetPct = 3;
+  var lastMsg = 'Initializing client...';
+  var lastDetail = '0%';
+  var finished = false;
+  var holdAnim = null; // { from, start, dur } — creep to 99% during min-display window
+  var ticker = null;
+
   // Apply custom title from GET parameter if present
   try {
     var params = new URLSearchParams(window.location.search);
@@ -135,37 +148,102 @@
     }, 300);
   }, 4200);
 
-  function setPreloaderProgress(percent, msg, detail) {
+  function renderProgress() {
     if (!barFill) return;
-    var p = Math.max(2, Math.min(100, percent));
+    var p = Math.max(2, Math.min(100, Math.round(displayedPct * 10) / 10));
     barFill.style.width = p + '%';
-    if (msg && statusMsg) statusMsg.textContent = msg;
-    if (detail && statusDetail) {
-      statusDetail.textContent = detail.replace(/\((\d{3,})%\)/, function (_, num) {
-        return '(' + Math.min(100, parseInt(num, 10)) + '%)';
-      });
+    if (statusDetail) {
+      statusDetail.textContent = holdAnim
+        ? Math.round(displayedPct) + '%'
+        : lastDetail;
     }
   }
 
-  function finishPreloader() {
-    if (!preloader || preloader._finished) return;
-    preloader._finished = true;
-
-    // Immediately stop and unmount all background particles so zero GPU/CPU is spent during game
-    stopParticles();
-
-    setPreloaderProgress(100, "Entering Lorencia...", "100%");
-    if (tipInterval) {
-      clearInterval(tipInterval);
-      tipInterval = 0;
+  function tickProgress() {
+    var now = Date.now();
+    if (holdAnim) {
+      var t = Math.min(1, (now - holdAnim.start) / holdAnim.dur);
+      displayedPct = holdAnim.from + (99 - holdAnim.from) * t;
+      if (t >= 1) {
+        holdAnim = null;
+        lastMsg = 'Entering Lorencia...';
+        lastDetail = '100%';
+        displayedPct = 100;
+        if (statusMsg) statusMsg.textContent = lastMsg;
+        hidePreloader();
+        return;
+      }
+    } else if (!finished) {
+      // Smooth exponential approach toward the real reported target.
+      // Cap at 99% — 100% is reserved for the final "Entering Lorencia" beat.
+      displayedPct += (targetPct - displayedPct) * 0.14;
+      if (targetPct - displayedPct < 0.4) displayedPct = Math.min(targetPct, 99);
+      if (displayedPct > 99) displayedPct = 99;
     }
+    displayedPct = Math.max(displayedPct, 2);
+    renderProgress();
+  }
 
+  function setPreloaderProgress(percent, msg, detail) {
+    var p = Math.max(2, Math.min(100, percent));
+    if (p > targetPct) targetPct = p;
+    if (msg) lastMsg = msg;
+    if (detail !== undefined && detail !== null && detail !== '') {
+      lastDetail = detail.replace(/\((\d{3,})%\)/, function (_, num) {
+        return '(' + Math.min(100, parseInt(num, 10)) + '%)';
+      });
+    }
+    else lastDetail = Math.round(targetPct) + '%';
+    if (statusMsg && !finished) statusMsg.textContent = lastMsg;
+    if (!finished) renderProgress();
+  }
+
+  function hidePreloader() {
+    if (!preloader) return;
+    if (ticker) {
+      clearInterval(ticker);
+      ticker = null;
+    }
     setTimeout(function () {
       preloader.classList.add('fade-out');
       setTimeout(function () {
         preloader.style.display = 'none';
       }, 650);
     }, 350);
+  }
+
+  ticker = setInterval(tickProgress, 50);
+
+  function finishPreloader() {
+    if (!preloader || finished) return;
+    finished = true;
+    preloader._finished = true;
+
+    // Immediately stop and unmount all background particles so zero GPU/CPU is spent during game
+    stopParticles();
+
+    if (tipInterval) {
+      clearInterval(tipInterval);
+      tipInterval = 0;
+    }
+
+    var elapsed = Date.now() - preloaderStart;
+    var remaining = PRELOADER_MIN_MS - elapsed;
+    if (remaining <= 0) {
+      targetPct = 100;
+      displayedPct = 100;
+      lastMsg = 'Entering Lorencia...';
+      lastDetail = '100%';
+      if (statusMsg) statusMsg.textContent = lastMsg;
+      renderProgress();
+      hidePreloader();
+    } else {
+      // Keep the card visible: animate the bar smoothly up to 99% over the
+      // remaining minimum-display window, then finish.
+      holdAnim = { from: displayedPct, start: Date.now(), dur: remaining };
+      lastMsg = 'Almost ready...';
+      if (statusMsg) statusMsg.textContent = lastMsg;
+    }
   }
 
   // Global Exports for Module and Application Controller
