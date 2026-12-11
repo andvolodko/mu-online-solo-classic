@@ -1,0 +1,99 @@
+{
+  "name": "mu-online-solo-classic-desktop",
+  "productName": "MU Online Solo Classic",
+  "version": "1.0.0",
+  "description": "MU Online Solo Classic (0.97k) Offline Desktop Edition for Windows & macOS",
+  "main": "main.js",
+  "author": "Andriy Volodko",
+  "license": "MIT",
+  "scripts": {
+    "check-assets": "node scripts/check-assets.cjs",
+    "start": "node scripts/launch-electron.cjs",
+    "start:dev": "node scripts/launch-electron.cjs --devtools",
+    "pack": "node scripts/check-assets.cjs && electron-builder --dir",
+    "dist:win": "node scripts/check-assets.cjs && electron-builder --win",
+    "dist:mac": "node scripts/check-assets.cjs && electron-builder --mac",
+    "dist:all": "node scripts/check-assets.cjs && electron-builder --win --mac"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.andvolodko.musoloclassic",
+    "productName": "MU Online Solo Classic",
+    "copyright": "Copyright © Andriy Volodko",
+    "asar": true,
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../web",
+        "to": "web",
+        "filter": [
+          "**/*",
+          "!sw.js",
+          "!serve.cjs",
+          "!fetch-assets.cjs",
+          "!test-packet-bridge.cjs"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.games",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "MU Online Solo Classic"
+    },
+    "artifactName": "MU-Online-Solo-Classic-${version}-${os}-${arch}.${ext}"
+  }
+}

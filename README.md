@@ -214,6 +214,10 @@ node src/server/test_node.cjs
 ### 🌐 Play Online (No Installation Required)
 Directly in modern browsers: **[https://andvolodko.github.io/mu-online-solo-classic/](https://andvolodko.github.io/mu-online-solo-classic/)**
 
+### 📴 Offline Modes (PWA & Desktop App)
+- **Browser Offline (PWA)**: Once loaded in Chrome or Edge, click the **Install** button in the top bar (or browser address bar) to install MU Online Solo Classic as a standalone offline-capable web app backed by a Service Worker (`web/sw.js`).
+- **Standalone Desktop App (Windows & macOS)**: An Electron wrapper with an offline local loopback server (`http://127.0.0.1`), native local disk saves (`%APPDATA%\MU Online Solo Classic\saves\` on Windows, `~/Library/Application Support/MU Online Solo Classic/saves/` on macOS), and automatic save-on-quit lives in [`desktop/`](desktop/README.md).
+
 ### 💖 Support the Project
 Support development on Donatello: **[https://donatello.to/andvolodko](https://donatello.to/andvolodko)**
 

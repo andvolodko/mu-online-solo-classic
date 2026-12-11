@@ -4,7 +4,7 @@
  * ============================================================================
  */
 
-const BUILD_VERSION = window.BUILD_VERSION = 'login114';
+const BUILD_VERSION = window.BUILD_VERSION = 'login116';
 
 // ── 1. Virtual Touch Controls & On-Screen Keyboard ──────────────────────────
 
@@ -319,6 +319,8 @@ window.muInstallAudio = function () {
   var currentRealm = 0;
   var pendingConnectRealm = null;
   var incomingQueue = [];
+  var quitSaveWaiters = [];
+  var isDesktopApp = !!(typeof window !== 'undefined' && window.muDesktop && window.muDesktop.isDesktop);
 
   function getSaveKey(realm) {
     return 'mu_solo_realm_' + (realm !== undefined ? realm : currentRealm) + '_vault';
@@ -335,6 +337,40 @@ window.muInstallAudio = function () {
       console.error('[SoloBridge] Failed to load save container:', e);
     }
     return null;
+  }
+
+  async function loadSavedContainerAsync(realm) {
+    if (isDesktopApp && window.muDesktop.loadRealmSave) {
+      try {
+        const diskSave = await window.muDesktop.loadRealmSave(realm);
+        if (diskSave && typeof diskSave === 'object') {
+          return diskSave;
+        }
+      } catch (e) {
+        console.error('[SoloBridge] Failed to load desktop save:', e);
+      }
+      // Migrate legacy localStorage save if present
+      const legacy = loadSavedContainer(realm);
+      if (legacy && window.muDesktop.saveRealmSave) {
+        try {
+          await window.muDesktop.saveRealmSave(realm, legacy);
+        } catch (_migErr) {}
+      }
+      return legacy;
+    }
+    return loadSavedContainer(realm);
+  }
+
+  async function persistSaveContainer(realm, container) {
+    if (!container || typeof container !== 'object') return;
+    if (isDesktopApp && window.muDesktop.saveRealmSave) {
+      const res = await window.muDesktop.saveRealmSave(realm, container);
+      if (!res || !res.ok) {
+        throw new Error((res && res.error) || 'Desktop disk write failed');
+      }
+      return;
+    }
+    localStorage.setItem(getSaveKey(realm), JSON.stringify(container));
   }
 
   function deliverPacketToClient(bytes) {
@@ -380,45 +416,61 @@ window.muInstallAudio = function () {
         deliverPacketToClient(msg.data instanceof Uint8Array ? msg.data : new Uint8Array(msg.data));
       } else if (msg.type === 'AUTO_SAVE_DATA') {
         if (msg.saves) {
-          try {
-            localStorage.setItem(getSaveKey(currentRealm), JSON.stringify(msg.saves));
+          persistSaveContainer(currentRealm, msg.saves).then(function () {
             console.log(`[SoloBridge] Auto-saved vault for realm ${currentRealm}`);
             if (msg.manual && window.muShowToast) {
               window.muShowToast("Game saved successfully!");
             }
-          } catch (err) {
+          }).catch(function (err) {
             console.error('[SoloBridge] Failed to save vault:', err);
             if (window.muShowToast) window.muShowToast("Failed to save: " + err.message);
-          }
+          });
         }
       } else if (msg.type === 'SAVE_NOW_COMPLETE') {
-        if (msg.saves) {
-          try {
-            localStorage.setItem(getSaveKey(currentRealm), JSON.stringify(msg.saves));
-          } catch (err) {}
-        }
-        if (window.muShowToast) {
-          window.muShowToast(msg.success ? "Game & inventory saved successfully!" : "Game saved.");
-        }
+        var saveTargetRealm = msg.realm !== undefined ? msg.realm : currentRealm;
+        var persistDone = msg.saves
+          ? persistSaveContainer(saveTargetRealm, msg.saves).catch(function (err) {
+              console.error('[SoloBridge] Failed to save vault on SAVE_NOW:', err);
+            })
+          : Promise.resolve();
+        persistDone.then(function () {
+          if (quitSaveWaiters.length > 0) {
+            var waiters = quitSaveWaiters.splice(0, quitSaveWaiters.length);
+            waiters.forEach(function (resolve) { resolve(true); });
+          }
+          if (!msg.forQuit && window.muShowToast) {
+            window.muShowToast(msg.success ? "Game & inventory saved successfully!" : "Game saved.");
+          }
+        });
       } else if (msg.type === 'SAVES_EXPORTED') {
+        var exportRealm = msg.realm !== undefined ? msg.realm : currentRealm;
         if (msg.saves) {
-          try {
-            localStorage.setItem(getSaveKey(msg.realm !== undefined ? msg.realm : currentRealm), JSON.stringify(msg.saves));
-          } catch (err) {}
+          persistSaveContainer(exportRealm, msg.saves).catch(function () {});
         }
         if (msg.reason === 'download' && msg.saves) {
-          try {
-            var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(msg.saves, null, 2));
-            var dlAnchor = document.createElement('a');
-            dlAnchor.setAttribute("href", dataStr);
-            dlAnchor.setAttribute("download", "mu_solo_realm_" + (msg.realm !== undefined ? msg.realm : currentRealm) + "_save.musav");
-            document.body.appendChild(dlAnchor);
-            dlAnchor.click();
-            dlAnchor.remove();
-            if (window.muShowToast) window.muShowToast("Save exported successfully!");
-          } catch (e) {
-            console.error("Export error:", e);
-            if (window.muShowToast) window.muShowToast("Failed to export save file.");
+          if (isDesktopApp && window.muDesktop.exportSaveDialog) {
+            window.muDesktop.exportSaveDialog(exportRealm, msg.saves).then(function (res) {
+              if (res && res.saved && window.muShowToast) {
+                window.muShowToast("Save exported successfully!");
+              }
+            }).catch(function (e) {
+              console.error("Desktop export error:", e);
+              if (window.muShowToast) window.muShowToast("Failed to export save file.");
+            });
+          } else {
+            try {
+              var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(msg.saves, null, 2));
+              var dlAnchor = document.createElement('a');
+              dlAnchor.setAttribute("href", dataStr);
+              dlAnchor.setAttribute("download", "mu_solo_realm_" + exportRealm + "_save.musav");
+              document.body.appendChild(dlAnchor);
+              dlAnchor.click();
+              dlAnchor.remove();
+              if (window.muShowToast) window.muShowToast("Save exported successfully!");
+            } catch (e) {
+              console.error("Export error:", e);
+              if (window.muShowToast) window.muShowToast("Failed to export save file.");
+            }
           }
         }
       } else if (msg.type === 'PLAYER_CONNECTED') {
@@ -444,12 +496,25 @@ window.muInstallAudio = function () {
       }
     };
 
-    const existingSaves = loadSavedContainer(difficulty);
-    worker.postMessage({
-      action: 'INIT',
-      payload: {
-        saves: existingSaves,
-        difficulty: difficulty
+    loadSavedContainerAsync(difficulty).then(function (existingSaves) {
+      if (!worker) return;
+      worker.postMessage({
+        action: 'INIT',
+        payload: {
+          saves: existingSaves,
+          difficulty: difficulty
+        }
+      });
+    }).catch(function (err) {
+      console.error('[SoloBridge] Initial save load error:', err);
+      if (worker) {
+        worker.postMessage({
+          action: 'INIT',
+          payload: {
+            saves: null,
+            difficulty: difficulty
+          }
+        });
       }
     });
   }
@@ -479,17 +544,19 @@ window.muInstallAudio = function () {
         pendingConnectRealm = realmMode;
         return;
       }
-      const existingSaves = loadSavedContainer(realmMode);
-      worker.postMessage({
-        action: 'SWITCH_REALM',
-        payload: {
-          mode: realmMode,
-          saves: existingSaves
-        }
-      });
-      worker.postMessage({
-        action: 'CONNECT_PLAYER',
-        payload: { ip: '127.0.0.1' }
+      loadSavedContainerAsync(realmMode).then(function (existingSaves) {
+        if (!worker || !workerReady) return;
+        worker.postMessage({
+          action: 'SWITCH_REALM',
+          payload: {
+            mode: realmMode,
+            saves: existingSaves
+          }
+        });
+        worker.postMessage({
+          action: 'CONNECT_PLAYER',
+          payload: { ip: '127.0.0.1' }
+        });
       });
     },
     send: function (uint8Data) {
@@ -523,12 +590,13 @@ window.muInstallAudio = function () {
           payload: { realm: currentRealm }
         });
       } else {
-        var existing = loadSavedContainer(currentRealm);
-        if (existing) {
-          if (window.muShowToast) window.muShowToast("Vault saved in browser storage!");
-        } else {
-          if (window.muShowToast) window.muShowToast("Server not ready to save yet.");
-        }
+        loadSavedContainerAsync(currentRealm).then(function (existing) {
+          if (existing) {
+            if (window.muShowToast) window.muShowToast(isDesktopApp ? "Vault saved on local disk!" : "Vault saved in browser storage!");
+          } else {
+            if (window.muShowToast) window.muShowToast("Server not ready to save yet.");
+          }
+        });
       }
     },
     exportSave: function () {
@@ -539,22 +607,32 @@ window.muInstallAudio = function () {
           payload: { realm: currentRealm, reason: 'download' }
         });
       } else {
-        var raw = localStorage.getItem(getSaveKey(currentRealm));
-        if (raw) {
-          try {
-            var parsed = JSON.parse(raw);
-            var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(parsed, null, 2));
-            var dlAnchor = document.createElement('a');
-            dlAnchor.setAttribute("href", dataStr);
-            dlAnchor.setAttribute("download", "mu_solo_realm_" + currentRealm + "_save.musav");
-            document.body.appendChild(dlAnchor);
-            dlAnchor.click();
-            dlAnchor.remove();
-            if (window.muShowToast) window.muShowToast("Save exported from storage!");
+        loadSavedContainerAsync(currentRealm).then(function (parsed) {
+          if (!parsed) {
+            if (window.muShowToast) window.muShowToast("No save data found to export.");
             return;
-          } catch (e) {}
-        }
-        if (window.muShowToast) window.muShowToast("No save data found to export.");
+          }
+          if (isDesktopApp && window.muDesktop.exportSaveDialog) {
+            window.muDesktop.exportSaveDialog(currentRealm, parsed).then(function (res) {
+              if (res && res.saved && window.muShowToast) {
+                window.muShowToast("Save exported successfully!");
+              }
+            }).catch(function () {
+              if (window.muShowToast) window.muShowToast("Failed to export save file.");
+            });
+            return;
+          }
+          var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(parsed, null, 2));
+          var dlAnchor = document.createElement('a');
+          dlAnchor.setAttribute("href", dataStr);
+          dlAnchor.setAttribute("download", "mu_solo_realm_" + currentRealm + "_save.musav");
+          document.body.appendChild(dlAnchor);
+          dlAnchor.click();
+          dlAnchor.remove();
+          if (window.muShowToast) window.muShowToast("Save exported from storage!");
+        }).catch(function () {
+          if (window.muShowToast) window.muShowToast("No save data found to export.");
+        });
       }
     },
     importSave: function (file) {
@@ -568,12 +646,16 @@ window.muInstallAudio = function () {
           if (!parsed || typeof parsed !== 'object') {
             throw new Error("Invalid save file structure");
           }
-          localStorage.setItem(getSaveKey(currentRealm), JSON.stringify(parsed));
-          console.log('[SoloBridge] Save imported into localStorage for realm', currentRealm);
-          if (window.muShowToast) window.muShowToast("Save imported! Reloading game engine...", 2000);
-          setTimeout(function () {
-            window.location.reload();
-          }, 450);
+          persistSaveContainer(currentRealm, parsed).then(function () {
+            console.log('[SoloBridge] Save imported for realm', currentRealm);
+            if (window.muShowToast) window.muShowToast("Save imported! Reloading game engine...", 2000);
+            setTimeout(function () {
+              window.location.reload();
+            }, 450);
+          }).catch(function (persistErr) {
+            console.error('[SoloBridge] Import save persist failed:', persistErr);
+            alert("Failed to save imported file: " + persistErr.message);
+          });
         } catch (err) {
           console.error('[SoloBridge] Import save failed:', err);
           alert("Failed to import save file: " + err.message + "\nPlease verify the file format.");
@@ -611,8 +693,118 @@ window.muInstallAudio = function () {
     }, 350);
   };
 
+  // Desktop graceful auto-save on window close / Cmd+Q / Alt+F4
+  if (isDesktopApp && window.muDesktop.onQuitSaveRequest) {
+    window.muDesktop.onQuitSaveRequest(function () {
+      if (!worker || !workerReady) {
+        window.muDesktop.confirmQuitSave(true);
+        return;
+      }
+      new Promise(function (resolve) {
+        quitSaveWaiters.push(resolve);
+        worker.postMessage({
+          action: 'SAVE_NOW',
+          payload: { realm: currentRealm, forQuit: true }
+        });
+        setTimeout(function () { resolve(false); }, 3500);
+      }).then(function (ok) {
+        window.muDesktop.confirmQuitSave(ok);
+      });
+    });
+  }
+
   // Pre-initialize server worker in background while assets load
   initServerWorker(0);
+})();
+
+// ── 4a. Offline PWA Service Worker & Desktop Storage Info ──────────────────
+
+(function () {
+  var isDesktopApp = !!(window.muDesktop && window.muDesktop.isDesktop) || window.location.protocol === 'app:';
+
+  if (isDesktopApp) {
+    if (window.muDesktop && window.muDesktop.getInfo) {
+      window.muDesktop.getInfo().then(function (info) {
+        var desc = document.getElementById('muSaveStorageDesc');
+        if (desc && info && info.savesDir) {
+          desc.innerHTML = 'Desktop Offline Mode: all saves are stored directly on your local disk at <code>' +
+            info.savesDir.replace(/&/g, '&amp;').replace(/</g, '&lt;') +
+            '</code>, encrypted with AES-GCM-256 and verified with SHA-256. Progress is also saved automatically when closing the app.';
+        }
+      }).catch(function () {});
+    }
+    return;
+  }
+
+  // Browser PWA support: register Service Worker & handle install prompt
+  var deferredInstallPrompt = null;
+  var btnInstall = document.getElementById('muBtnInstallPwa');
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (btnInstall) {
+      btnInstall.style.display = '';
+    }
+  });
+
+  window.addEventListener('appinstalled', function () {
+    deferredInstallPrompt = null;
+    if (btnInstall) btnInstall.style.display = 'none';
+    if (window.muShowToast) window.muShowToast("MU Online Solo Classic installed for offline play!");
+  });
+
+  if (btnInstall) {
+    btnInstall.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.then(function () {
+        deferredInstallPrompt = null;
+        btnInstall.style.display = 'none';
+      }).catch(function () {});
+    });
+  }
+
+  var canUseSw = 'serviceWorker' in navigator &&
+    (window.location.protocol === 'https:' ||
+     window.location.hostname === 'localhost' ||
+     window.location.hostname === '127.0.0.1');
+
+  if (canUseSw) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).then(function (reg) {
+        console.log('[PWA] Service Worker registered:', reg.scope);
+      }).catch(function (err) {
+        console.warn('[PWA] Service Worker registration failed:', err);
+      });
+
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(function () {});
+      }
+    });
+
+    navigator.serviceWorker.addEventListener('message', function (event) {
+      var msg = event.data;
+      if (msg && msg.type === 'OFFLINE_READY' && msg.cached) {
+        console.log('[PWA] Offline data pack cached and ready (' + (msg.version || '') + ').');
+      }
+    });
+  }
+
+  window.muEnsureOfflinePack = function () {
+    if (!canUseSw || !navigator.serviceWorker) return;
+    var ctrl = navigator.serviceWorker.controller;
+    if (ctrl) {
+      ctrl.postMessage({ type: 'ENSURE_OFFLINE_PACK' });
+    } else if (navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready.then(function (reg) {
+        if (reg && reg.active) {
+          reg.active.postMessage({ type: 'ENSURE_OFFLINE_PACK' });
+        }
+      }).catch(function () {});
+    }
+  };
 })();
 
 // ── 4b. Top Bar Controls & System Utilities ────────────────────────────────
@@ -955,6 +1147,7 @@ var Module = {
     if (window.muInstallTouch) window.muInstallTouch();
     if (window.muInstallPad) window.muInstallPad();
     if (window.muInstallAudio) window.muInstallAudio();
+    if (window.muEnsureOfflinePack) window.muEnsureOfflinePack();
   },
   setStatus: function (text) {
     if (statusElement) statusElement.textContent = text;

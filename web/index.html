@@ -1,14 +1,85 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-WBJ27663Y2"></script>
+    <!-- Google tag (gtag.js) - active when online across Web, PWA, and Desktop with client_channel attributes -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
+      window.gtag = gtag;
+      (function () {
+        var analyticsStarted = false;
+        function startAnalytics() {
+          if (analyticsStarted || navigator.onLine === false) return;
+          analyticsStarted = true;
 
-      gtag('config', 'G-WBJ27663Y2');
+          var isDesktop = !!(window.muDesktop && window.muDesktop.isDesktop) || window.location.protocol === 'app:';
+          var desktopOs = (window.muDesktop && window.muDesktop.platform) || 'web';
+          var isPwa = !isDesktop && (
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+            window.navigator.standalone === true
+          );
+          var clientType = isDesktop ? 'desktop' : (isPwa ? 'pwa' : 'web');
+          var osLabel = desktopOs === 'darwin' ? 'mac' : (desktopOs === 'win32' ? 'win' : desktopOs);
+          var clientChannel = isDesktop ? ('desktop_' + osLabel) : (isPwa ? 'pwa' : 'web');
+
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtag/js?id=G-WBJ27663Y2';
+          s.onerror = function () { /* Ignore offline/blocked GA silently */ };
+          document.head.appendChild(s);
+
+          gtag('js', new Date());
+          gtag('set', 'user_properties', {
+            client_type: clientType,
+            client_channel: clientChannel,
+            desktop_os: desktopOs
+          });
+          gtag('set', {
+            client_type: clientType,
+            client_channel: clientChannel,
+            desktop_os: desktopOs
+          });
+
+          var cfg = {
+            client_type: clientType,
+            client_channel: clientChannel,
+            desktop_os: desktopOs
+          };
+
+          if (isDesktop) {
+            cfg.page_location = 'https://andvolodko.github.io/mu-online-solo-classic/?client=desktop&os=' + encodeURIComponent(osLabel);
+            // Check if document.cookie works on app://; fallback to persistent localStorage client_id if not
+            var cookiesOk = false;
+            try {
+              document.cookie = '_mu_ga_test=1; SameSite=Lax; path=/';
+              cookiesOk = document.cookie.indexOf('_mu_ga_test=1') !== -1;
+            } catch (_e) {}
+            if (!cookiesOk) {
+              try {
+                var cid = localStorage.getItem('mu_ga_client_id');
+                if (!cid) {
+                  cid = (typeof crypto !== 'undefined' && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : (Date.now() + '.' + Math.floor(Math.random() * 1e9));
+                  localStorage.setItem('mu_ga_client_id', cid);
+                }
+                cfg.client_storage = 'none';
+                cfg.client_id = cid;
+              } catch (_lsErr) {}
+            }
+          } else if (isPwa) {
+            cfg.page_location = 'https://andvolodko.github.io/mu-online-solo-classic/?client=pwa';
+          }
+
+          gtag('config', 'G-WBJ27663Y2', cfg);
+        }
+
+        if (navigator.onLine === false) {
+          window.addEventListener('online', startAnalytics, { once: true });
+        } else {
+          startAnalytics();
+        }
+      })();
     </script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -64,17 +135,78 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=2">
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png?v=2">
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=login114">
+    <link rel="manifest" href="manifest.webmanifest?v=login116">
+    <meta name="theme-color" content="#08090d">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script>
+      (function () {
+        var isDesktop = !!(window.muDesktop || window.location.protocol === 'app:');
+        if (isDesktop || navigator.onLine === false) return;
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap';
+        document.head.appendChild(link);
+      })();
+    </script>
+    <link rel="stylesheet" href="style.css?v=login116">
   </head>
   <body>
     <!-- Fullscreen MU Preloader -->
     <div id="muPreloader" class="mu-preloader">
       <div class="mu-preloader-bg"></div>
       <canvas id="muParticleCanvas" class="mu-particle-canvas"></canvas>
-      <iframe class="mu-embed-frame" src="https://mu-online-solo-classic.digitalsplace.com/?embed=1" title="MU Online Solo Classic" loading="eager" referrerpolicy="no-referrer"></iframe>
+      <iframe id="muEmbedFrame" class="mu-embed-frame" data-src="https://mu-online-solo-classic.digitalsplace.com/?embed=1" title="MU Online Solo Classic" loading="eager" referrerpolicy="no-referrer" style="display:none"></iframe>
+      <script>
+        (function () {
+          var isEmbed = document.documentElement.classList.contains('mu-embed-mode');
+          var frame = document.getElementById('muEmbedFrame');
+          if (!frame || !frame.dataset || !frame.dataset.src || isEmbed) return;
+
+          var embedUrl = frame.dataset.src;
+          var hideFrame = function () {
+            delete frame.dataset.embedPending;
+            frame.style.display = 'none';
+            try { frame.src = 'about:blank'; } catch (_e) {}
+          };
+
+          if (window.muDesktop && window.muDesktop.onEmbedLoadFailed) {
+            window.muDesktop.onEmbedLoadFailed(hideFrame);
+          }
+          frame.addEventListener('error', hideFrame);
+
+          if (navigator.onLine === false) return;
+
+          var showWhenLoaded = function () {
+            frame.dataset.embedPending = '1';
+            frame.onload = function () {
+              delete frame.dataset.embedPending;
+              frame.style.display = '';
+            };
+            frame.src = embedUrl;
+          };
+
+          if (window.muDesktop && window.muDesktop.probeUrl) {
+            window.muDesktop.probeUrl(embedUrl).then(function (res) {
+              if (res && res.ok) showWhenLoaded();
+            }).catch(function () {});
+          } else {
+            var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 2500) : null;
+            fetch(embedUrl, {
+              mode: 'no-cors',
+              cache: 'no-store',
+              signal: ctrl ? ctrl.signal : undefined
+            }).then(function () {
+              if (timer) clearTimeout(timer);
+              showWhenLoaded();
+            }).catch(function () {
+              if (timer) clearTimeout(timer);
+            });
+          }
+        })();
+      </script>
 
       <div class="mu-preloader-card">
         <!-- Strict Modern Title -->
@@ -230,6 +362,16 @@
           </svg>
           <span class="mu-btn-text">Discussions</span>
         </a>
+
+        <!-- Install Offline PWA Button (shown only when browser offers installation) -->
+        <button id="muBtnInstallPwa" class="mu-top-btn" type="button" title="Install Offline App (PWA)" aria-label="Install App" style="display:none;">
+          <svg class="mu-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <rect x="4" y="17" width="16" height="4" rx="1"></rect>
+          </svg>
+          <span class="mu-btn-text">Install</span>
+        </button>
 
         <!-- Fullscreen Button -->
         <button id="muBtnFullscreen" class="mu-top-btn" type="button" title="Fullscreen (Toggle full screen)" aria-label="Fullscreen">
@@ -516,8 +658,8 @@
               <div class="mu-info-item">
                 <div class="mu-info-icon">🔒</div>
                 <div>
-                  <strong>AES-256-GCM Encryption:</strong>
-                  <p>All save files are stored in your browser's persistent LocalStorage, protected with military-grade AES-GCM-256 encryption and SHA-256 tamper-proof checksum verification.</p>
+                  <strong>AES-256-GCM Encryption & Offline Storage:</strong>
+                  <p id="muSaveStorageDesc">All save files are stored in your browser's persistent LocalStorage (or local disk vault in the Desktop app), protected with military-grade AES-GCM-256 encryption and SHA-256 tamper-proof checksum verification.</p>
                 </div>
               </div>
               <div class="mu-info-item">
@@ -573,9 +715,23 @@
               <div class="mu-guide-card mu-author-card">
                 <div class="mu-author-header">
                   <div class="mu-author-avatar-wrap">
-                    <img src="https://github.com/andvolodko.png" alt="Andrii" class="mu-author-avatar" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                    <div class="mu-author-avatar-fallback" style="display:none;">A</div>
+                    <img id="muAuthorAvatar" data-src="https://github.com/andvolodko.png" alt="Andrii" class="mu-author-avatar" style="display:none;" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <div class="mu-author-avatar-fallback" style="display:flex;">A</div>
                   </div>
+                  <script>
+                    (function () {
+                      var isDesktop = !!(window.muDesktop || window.location.protocol === 'app:');
+                      if (isDesktop || navigator.onLine === false) return;
+                      var img = document.getElementById('muAuthorAvatar');
+                      if (img && img.dataset && img.dataset.src) {
+                        img.onload = function () {
+                          img.style.display = 'block';
+                          if (img.nextElementSibling) img.nextElementSibling.style.display = 'none';
+                        };
+                        img.src = img.dataset.src;
+                      }
+                    })();
+                  </script>
                   <div class="mu-author-details">
                     <h4 class="mu-author-name">Andrii</h4>
                     <span class="mu-author-handle">@andvolodko</span>
@@ -713,15 +869,15 @@
     </div>
 
     <!-- Unthrottled Background Worker Timer (AFK Progression Support) -->
-    <script src="bg_timer.js?v=login114"></script>
+    <script src="bg_timer.js?v=login116"></script>
 
     <!-- Preloader Lifecycle & Dynamic Particles -->
-    <script src="preloader.js?v=login114"></script>
+    <script src="preloader.js?v=login116"></script>
 
     <!-- Application Controller & Client/Server Worker Bridge -->
-    <script src="app.js?v=login114"></script>
+    <script src="app.js?v=login116"></script>
 
     <!-- WebGL2 WebAssembly Game Client Core -->
-    <script async type="text/javascript" src="shell_login.js?t=login114"></script>
+    <script async type="text/javascript" src="shell_login.js?t=login116"></script>
   </body>
 </html>

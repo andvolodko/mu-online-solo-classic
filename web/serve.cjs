@@ -61,11 +61,14 @@ const MIME_TYPES = {
     '.data': 'application/octet-stream',
     '.css': 'text/css; charset=utf-8',
     '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
     '.musav': 'application/json; charset=utf-8',
     '.png': 'image/png',
     '.ico': 'image/x-icon',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
     '.mp3': 'audio/mpeg',
     '.wav': 'audio/wav'
 };

@@ -105,9 +105,21 @@
   var tipMsg = document.getElementById('muTipText');
 
   // Minimum on-screen time and smooth, never-decreasing progress animation.
-  // Even when all assets are served from cache and the real loader finishes
-  // in <1s, the bar keeps visibly counting up until PRELOADER_MIN_MS elapses.
-  var PRELOADER_MIN_MS = 15000;
+  // Desktop & standalone PWA launches read assets from local disk/cache, so they
+  // use a short smooth fade offline and give the promo iframe time to show when online.
+  var isDesktopRuntime = !!(window.muDesktop || window.location.protocol === 'app:');
+  var isStandaloneRuntime = isDesktopRuntime || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  function getPreloaderMinMs() {
+    if (isDesktopRuntime) {
+      var embedFrame = document.getElementById('muEmbedFrame');
+      var embedActive = !!(embedFrame && (
+        (embedFrame.style.display !== 'none' && embedFrame.src && embedFrame.src !== 'about:blank') ||
+        (embedFrame.dataset && embedFrame.dataset.embedPending === '1')
+      ));
+      return embedActive ? 3500 : 800;
+    }
+    return isStandaloneRuntime ? 2000 : 15000;
+  }
   var preloaderStart = Date.now();
   var displayedPct = 3;
   var targetPct = 3;
@@ -228,7 +240,7 @@
     }
 
     var elapsed = Date.now() - preloaderStart;
-    var remaining = PRELOADER_MIN_MS - elapsed;
+    var remaining = getPreloaderMinMs() - elapsed;
     if (remaining <= 0) {
       targetPct = 100;
       displayedPct = 100;

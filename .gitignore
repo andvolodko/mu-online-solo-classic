@@ -29,3 +29,8 @@ src/client/proof/
 # Scratch & temporary artifacts
 scratch/
 
+# Desktop build dependencies & release artifacts
+desktop/node_modules/
+desktop/dist/
+!desktop/build/
+
